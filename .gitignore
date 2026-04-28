@@ -3,3 +3,11 @@
 *.exe
 vendor
 
+# Test outputs
+test_results.txt
+
+# Coverage reports
+coverage/
+
+# Compiled example binaries
+iam_migration_example

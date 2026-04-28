@@ -139,3 +139,54 @@ func (c *Config) ValidateConfigForService(svc ServiceName) error {
 	}
 	return nil
 }
+
+// GetAuthenticator returns the configured authenticator or creates one from legacy authentication fields.
+// This helper method supports migration to go-sdk-core authenticators while maintaining backward compatibility.
+//
+// Priority order:
+// 1. If Config.Authenticator is set, use it directly
+// 2. If BluemixAPIKey is set, create IamAuthenticator
+// 3. If IAMAccessToken is set, create BearerTokenAuthenticator
+// 4. If IBMID and IBMIDPassword are set, create BasicAuthenticator
+// 5. Otherwise, return error
+func (c *Config) GetAuthenticator() (core.Authenticator, error) {
+	// If authenticator is already configured, use it
+	if c.Authenticator != nil {
+		return c.Authenticator, nil
+	}
+
+	// Create authenticator from BluemixAPIKey (IAM API Key)
+	if c.BluemixAPIKey != "" {
+		authenticator := &core.IamAuthenticator{
+			ApiKey: c.BluemixAPIKey,
+		}
+		if c.TokenProviderEndpoint != nil && *c.TokenProviderEndpoint != "" {
+			authenticator.URL = *c.TokenProviderEndpoint
+		}
+		// Store it for future use
+		c.Authenticator = authenticator
+		return authenticator, nil
+	}
+
+	// Create authenticator from existing IAM access token
+	if c.IAMAccessToken != "" {
+		authenticator := &core.BearerTokenAuthenticator{
+			BearerToken: c.IAMAccessToken,
+		}
+		c.Authenticator = authenticator
+		return authenticator, nil
+	}
+
+	// Create authenticator from IBMID/Password
+	if c.IBMID != "" && c.IBMIDPassword != "" {
+		authenticator := &core.BasicAuthenticator{
+			Username: c.IBMID,
+			Password: c.IBMIDPassword,
+		}
+		c.Authenticator = authenticator
+		return authenticator, nil
+	}
+
+	return nil, bmxerror.New(ErrInsufficientCredentials,
+		"No authentication method available. Please provide Authenticator, BluemixAPIKey, IAMAccessToken, or IBMID/IBMIDPassword")
+}
